@@ -43,7 +43,6 @@ Thumbs.db
 desktop.ini
 
 ### Build outputs that must never be uploaded ###
-out/
 *.class
 *.jar
 *.war
