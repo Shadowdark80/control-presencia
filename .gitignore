@@ -37,3 +37,19 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+### Windows ###
+Thumbs.db
+desktop.ini
+
+### Build outputs that must never be uploaded ###
+out/
+*.class
+*.jar
+*.war
+*.zip
+*.exe
+*.log
+
+### Docker / configuración local ###
+.env
