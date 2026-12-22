@@ -23,7 +23,7 @@ public record WorkCalendar(UUID id, String name, Set<Holiday> holidays) {
             throw new IllegalArgumentException("A calendar cannot have two holidays on the same date.");
     }
 
-    public static WorkCalendar create(UUID id, String name) {
+    public static WorkCalendar createNewWorkCalendar(UUID id, String name) {
         return new WorkCalendar(id, name, Set.of());
     }
 
@@ -35,12 +35,12 @@ public record WorkCalendar(UUID id, String name, Set<Holiday> holidays) {
         return normalize(name);
     }
 
-    public Optional<Holiday> holidayOn(LocalDate date) {
+    public Optional<Holiday> isHolidayOn(LocalDate date) {
         return holidays.stream().filter(holiday -> holiday.date().equals(date)).findFirst();
     }
 
     public WorkCalendar withHoliday(Holiday holiday) {
-        holidayOn(holiday.date()).ifPresent(taken -> {
+        isHolidayOn(holiday.date()).ifPresent(taken -> {
             throw new IllegalStateException("There is already a holiday on " + taken.date() + ": " + taken.description() + ".");
         });
         Set<Holiday> updated = new HashSet<>(holidays);
@@ -49,7 +49,7 @@ public record WorkCalendar(UUID id, String name, Set<Holiday> holidays) {
     }
 
     public WorkCalendar withoutHoliday(LocalDate date) {
-        Holiday holiday = holidayOn(date).orElseThrow(() -> new NoSuchElementException("There is no holiday on " + date + "."));
+        Holiday holiday = isHolidayOn(date).orElseThrow(() -> new NoSuchElementException("There is no holiday on " + date + "."));
         Set<Holiday> updated = new HashSet<>(holidays);
         updated.remove(holiday);
         return new WorkCalendar(id, name, updated);
