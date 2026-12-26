@@ -19,5 +19,6 @@
     <modules>
         <module>backend/employee-service</module>
         <module>backend/schedule-service</module>
+        <module>backend/clocking-service</module>
     </modules>
 </project>
