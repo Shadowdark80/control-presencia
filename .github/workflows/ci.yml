@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [develop1, master]
+  pull_request:
+    branches: [master]
+  workflow_call: # lets release.yml run these same checks
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Tests of ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [employee-service, schedule-service]
+    defaults:
+      run:
+        working-directory: backend/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 27
+          cache: maven
+          cache-dependency-path: backend/${{ matrix.service }}/pom.xml
+      - name: Compile and test
+        run: mvn --batch-mode --no-transfer-progress test
+      - name: Save the coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-${{ matrix.service }}
+          path: backend/${{ matrix.service }}/target/site/jacoco
+
+  system:
+    name: Whole system with Docker Compose
+    needs: backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Maven cannot download anything from Docker's own build network in the runner, so the
+      # images are built with the network of the machine. Compose then finds them already built.
+      - name: Build the images
+        run: |
+          cp .env.example .env
+          for service in backend/*/; do
+            docker build --network host --tag "control-presencia-$(basename "$service")" "$service"
+          done
+      - name: Start every service
+        run: docker compose up --detach --wait --wait-timeout 180
+      - name: Check the employees and teams through nginx
+        run: |
+          api=http://localhost/api
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "$api/employees" | jq --exit-status 'length > 0'
+          employee='{"code":"CI-001","fullName":"Persona CI"}'
+          curl --fail --silent --show-error --data "$employee" "$api/employees" | jq --exit-status '.code == "CI-001"'
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' --data "$employee" "$api/employees")
+          test "$status" = 409
+      - name: Check that a schedule assigned to a new employee gives their expected workdays
+        run: |
+          api=http://localhost/api
+          post() {
+            curl --fail --silent --show-error --data "$2" "$api/$1" | jq --raw-output .id
+          }
+          employee=$(post employees '{"code":"CI-002","fullName":"Persona Horario CI"}')
+          schedule=$(post schedules '{"type":"OFFICE","name":"Horario CI","toleranceMinutes":5,"workDays":["MONDAY"],"slots":[{"start":"08:00","end":"15:00"}]}')
+          post assignments "{\"assigneeType\":\"EMPLOYEE\",\"assigneeId\":\"$employee\",\"scheduleId\":\"$schedule\",\"validFrom\":\"2026-01-01\"}"
+          curl --fail --silent --show-error "$api/expected-workdays?employeeId=$employee&from=2026-01-05&to=2026-01-06" \
+            | jq --exit-status 'map(.status) == ["WORKING", "DAY_OFF"] and .[0].expectedMinutes == 420'
+      - name: Check that an unknown employee cannot get a schedule
+        run: |
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            "http://localhost/api/expected-workdays?employeeId=00000000-0000-0000-0000-000000000000&from=2026-01-05")
+          test "$status" = 404
+      - name: Show the logs if something failed
+        if: failure()
+        run: docker compose logs
