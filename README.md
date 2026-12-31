@@ -15,6 +15,7 @@ Java microservices with hexagonal architecture, deployed with Docker. nginx is t
 | `backend/employee-service` | Employees and teams | employee-db | `/api/employees`, `/api/teams` | Done |
 | `backend/schedule-service` | Schedules (office, split, rotating, on-call), time slots, holiday calendars and assignments to an employee or team for a period | schedule-db | `/api/schedules`, `/api/calendars`, `/api/assignments`, `/api/expected-workdays` | Done |
 | `backend/clocking-service` | Clock-in and clock-out events (append-only, with origin), duplicate and incoherent clocking checks, queries by employee and period | clocking-db | `/api/clockings`, `/api/presence` | Done |
+| `backend/authentication-service` | Accounts of the employees, login with a signed token, roles (employee, manager, owner) and audit trail | authentication-db | `/api/auth` | Done |
 | `backend/attendance-service` | Attendance computation: daily status, current presence, worked hours, deviation and incidents (with justification) | attendance-db | `/api/attendance`, `/api/incidents` | Pending |
 | `backend/report-service` | Own idea: CSV reports by employee and period | none | `/api/reports` | Pending |
 | `frontend/clock-app` | Clock in and out, current status | none | `/fichaje/` | Pending |
@@ -44,7 +45,7 @@ software.ulpgc.attendance.<service>
 ## Run
 
 ```bash
-cp .env.example .env        # then change the passwords
+cp .env.example .env        # then change the passwords and fill in TOKEN_SECRET and OWNER_PASSWORD
 docker compose up --build   # http://localhost
 ```
 
