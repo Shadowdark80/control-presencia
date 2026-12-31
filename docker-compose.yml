@@ -18,6 +18,8 @@ services:
         condition: service_healthy
       clocking-service:
         condition: service_healthy
+      authentication-service:
+        condition: service_healthy
     networks: [attendance]
     restart: unless-stopped
 
@@ -138,6 +140,52 @@ services:
     networks: [attendance]
     restart: unless-stopped
 
+  authentication-service:
+    build: ./backend/authentication-service
+    environment:
+      PORT: 8080
+      DB_URL: jdbc:postgresql://authentication-db:5432/${AUTHENTICATION_DB_NAME:?Copia .env.example a .env}
+      DB_USER: ${AUTHENTICATION_DB_USER:?Copia .env.example a .env}
+      DB_PASSWORD: ${AUTHENTICATION_DB_PASSWORD:?Copia .env.example a .env}
+      EMPLOYEE_SERVICE_URL: http://employee-service:8080
+      # Secreto con el que se firman los tokens: sin él nadie puede fabricar una sesión.
+      TOKEN_SECRET: ${TOKEN_SECRET:?Rellena TOKEN_SECRET en .env}
+      TOKEN_TTL_MINUTES: ${TOKEN_TTL_MINUTES:-120}
+      # Primera cuenta (dueño): solo se crea si todavía no hay ninguna.
+      OWNER_EMPLOYEE_ID: ${OWNER_EMPLOYEE_ID:?Copia .env.example a .env}
+      OWNER_USERNAME: ${OWNER_USERNAME:?Copia .env.example a .env}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:?Rellena OWNER_PASSWORD en .env}
+    depends_on:
+      authentication-db:
+        condition: service_healthy
+      employee-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks: [attendance]
+    restart: unless-stopped
+
+  # Base de datos propia de authentication-service.
+  authentication-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${AUTHENTICATION_DB_NAME:?Copia .env.example a .env}
+      POSTGRES_USER: ${AUTHENTICATION_DB_USER:?Copia .env.example a .env}
+      POSTGRES_PASSWORD: ${AUTHENTICATION_DB_PASSWORD:?Copia .env.example a .env}
+    volumes:
+      - authentication-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [attendance]
+    restart: unless-stopped
+
 networks:
   attendance:
 
@@ -145,3 +193,4 @@ volumes:
   employee-db-data:
   schedule-db-data:
   clocking-db-data:
+  authentication-db-data:
