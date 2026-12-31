@@ -22,7 +22,7 @@ jobs:
       # One image that fails must not cancel the others: they can be published again with "Re-run failed jobs".
       fail-fast: false
       matrix:
-        service: [employee-service, schedule-service]
+        service: [employee-service, schedule-service, clocking-service, authentication-service]
     steps:
       - uses: actions/checkout@v7
       - name: Build and publish

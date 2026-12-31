@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [employee-service, schedule-service]
+        service: [employee-service, schedule-service, clocking-service, authentication-service]
     defaults:
       run:
         working-directory: backend/${{ matrix.service }}
@@ -49,6 +49,8 @@ jobs:
       - name: Build the images
         run: |
           cp .env.example .env
+          sed -i "s|^TOKEN_SECRET=.*|TOKEN_SECRET=$(openssl rand -base64 32)|" .env
+          sed -i "s|^OWNER_PASSWORD=.*|OWNER_PASSWORD=$(openssl rand -hex 12)|" .env
           for service in backend/*/; do
             docker build --network host --tag "control-presencia-$(basename "$service")" "$service"
           done
@@ -73,6 +75,25 @@ jobs:
           post assignments "{\"assigneeType\":\"EMPLOYEE\",\"assigneeId\":\"$employee\",\"scheduleId\":\"$schedule\",\"validFrom\":\"2026-01-01\"}"
           curl --fail --silent --show-error "$api/expected-workdays?employeeId=$employee&from=2026-01-05&to=2026-01-06" \
             | jq --exit-status 'map(.status) == ["WORKING", "DAY_OFF"] and .[0].expectedMinutes == 420'
+      - name: Check that an employee clocks in, is present and cannot clock in twice
+        run: |
+          api=http://localhost/api
+          employee=$(curl --fail --silent --show-error --data '{"code":"CI-003","fullName":"Persona Fichaje CI"}' \
+            "$api/employees" | jq --raw-output .id)
+          clocking="{\"employeeId\":\"$employee\",\"type\":\"IN\",\"origin\":\"CLOCKING_TERMINAL\"}"
+          curl --fail --silent --show-error --data "$clocking" "$api/clockings" | jq --exit-status '.type == "IN"'
+          curl --fail --silent --show-error "$api/presence/$employee" | jq --exit-status '.status == "PRESENT"'
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' --data "$clocking" "$api/clockings")
+          test "$status" = 409
+      - name: Check that the owner logs in and only valid tokens are accepted
+        run: |
+          auth=http://localhost/api/auth
+          password=$(grep '^OWNER_PASSWORD=' .env | cut -d= -f2-)
+          token=$(curl --fail --silent --show-error --data "{\"username\":\"owner\",\"password\":\"$password\"}" \
+            "$auth/login" | jq --raw-output .token)
+          curl --fail --silent --show-error --header "Authorization: Bearer $token" "$auth/me" | jq --exit-status '.role == "OWNER"'
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' --header "Authorization: Bearer x$token" "$auth/me")
+          test "$status" = 401
       - name: Check that an unknown employee cannot get a schedule
         run: |
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
